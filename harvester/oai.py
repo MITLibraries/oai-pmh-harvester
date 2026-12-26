@@ -115,7 +115,8 @@ class OAIClient:
                 logger.warning(
                     "GetRecord error for identifier %s, reporting to Sentry", identifier
                 )
-                failed_records.append((identifier, getattr(e.request, "url", None)))
+                request = getattr(e, "request", None)
+                failed_records.append((identifier, getattr(request, "url", None)))
                 continue
             except IdDoesNotExist:
                 logger.warning(

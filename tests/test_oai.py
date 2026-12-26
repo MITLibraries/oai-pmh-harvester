@@ -6,7 +6,7 @@ import pytest
 import vcr
 from requests.exceptions import ConnectTimeout, HTTPError
 from sickle import Sickle
-from sickle.oaiexceptions import NoRecordsMatch
+from sickle.oaiexceptions import NoRecordsMatch, OAIError
 
 from harvester.exceptions import MaxAllowedErrorsReached
 from harvester.oai import OAIClient, write_records, write_sets
@@ -310,3 +310,21 @@ def test_get_records_handles_requests_lib_errors(
         expected_records_count = 0
         assert len(records) == expected_records_count
         assert mock_sentry_capture_message.called
+
+
+def test_get_records_continues_after_oai_error():
+    """Sickle protocol errors have no request URL to include in the report."""
+    client = OAIClient("https://example.org/oai", metadata_format="oai_dc")
+    identifiers = iter(["oai:example:1", "oai:example:2"])
+    with (
+        mock.patch.object(
+            client.client,
+            "GetRecord",
+            side_effect=[OAIError("unavailable"), mock.sentinel.record],
+        ),
+        mock.patch("harvester.oai.send_sentry_message") as report,
+    ):
+        assert list(client.get_records(identifiers)) == [mock.sentinel.record]
+    report.assert_called_once_with(
+        mock.ANY, {"failed_records": [("oai:example:1", None)]}
+    )
